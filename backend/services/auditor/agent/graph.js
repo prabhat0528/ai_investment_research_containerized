@@ -26,10 +26,16 @@ export function activateGroqBackup() {
   lastGeminiFailureTime = Date.now();
 }
 
-// Initialize model fallback pool (gemini-2.0-flash is active and stable)
+// Initialize model fallback pool with standard production Gemini models
 const modelsPool = [
-  "gemini-3.5-flash",
-  "gemini-2.0-flash"
+  "gemini-2.5-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-flash-latest",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-pro",
+  "gemini-pro-latest"
 ];
 let currentModelIndex = 0;
 
@@ -102,7 +108,7 @@ async function callGeminiInternal(prompt, responseMimeType = "text/plain") {
 }
 
 /**
- * Helper to call Groq (Llama 3.3 70B) as a secondary backup model for audits.
+ * Helper to call Groq as a secondary backup model for audits.
  */
 async function callGroqFallback(prompt, responseMimeType = "text/plain") {
   const groqKey = process.env.GROQ_API_KEY;
@@ -110,36 +116,45 @@ async function callGroqFallback(prompt, responseMimeType = "text/plain") {
     throw new Error("No Groq API Key configured for fallback!");
   }
 
-  console.log("[Agent LLM Client] Attempting Groq (Llama 3.3 70B) fallback...");
-  
-  // Disable certificate validation to bypass local Sophos decrypting proxy certificate blocks
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-  
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${groqKey}`
-    },
-    body: JSON.stringify({
-      model: "llama-3.3-70b-versatile",
-      messages: [
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      response_format: responseMimeType === "application/json" ? { type: "json_object" } : undefined
-    })
-  });
+  const groqModels = [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+    "allam-2-7b"
+  ];
 
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Groq API error: ${response.status} ${response.statusText} - ${errText}`);
+  console.log("[Agent LLM Client] Attempting Groq fallback pool...");
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
+  let lastError = null;
+  for (const modelName of groqModels) {
+    try {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${groqKey}`
+        },
+        body: JSON.stringify({
+          model: modelName,
+          messages: [{ role: "user", content: prompt }],
+          response_format: responseMimeType === "application/json" ? { type: "json_object" } : undefined
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return data.choices[0].message.content;
+      } else {
+        const errText = await response.text();
+        lastError = new Error(`Groq ${modelName} error: ${response.status} - ${errText}`);
+      }
+    } catch (err) {
+      lastError = err;
+    }
   }
 
-  const data = await response.json();
-  return data.choices[0].message.content;
+  throw lastError || new Error("All Groq models failed");
 }
 
 /**

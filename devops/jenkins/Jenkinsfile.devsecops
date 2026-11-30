@@ -123,9 +123,6 @@ pipeline {
     }
 
     post {
-        always {
-            cleanWs()
-        }
         success {
             echo "DevSecOps CI/CD Pipeline succeeded! Production deployment verified."
         }

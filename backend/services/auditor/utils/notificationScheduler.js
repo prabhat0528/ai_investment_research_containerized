@@ -12,7 +12,7 @@ const apiKeys = [
 ].filter(key => !!key && key.trim() !== "");
 
 let currentKeyIndex = 0;
-const modelName = "gemini-3.5-flash"; 
+const modelName = "gemini-2.5-flash"; 
 
 /**
  * Helper to call Gemini model for notifications. Supports fallback key rotation on 429 quota errors.

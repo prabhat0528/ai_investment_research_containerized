@@ -6,7 +6,7 @@ import { graph, activateGroqBackup } from '../agent/graph.js';
 const router = express.Router();
 
 class LRUCache {
-  constructor(limit = 10) {
+  constructor(limit = 3) {
     this.limit = limit;
     this.cache = new Map();
   }
@@ -39,7 +39,7 @@ class LRUCache {
   }
 }
 
-const reportCache = new LRUCache(10);
+const reportCache = new LRUCache(3);
 
 // Helper to extract sections from Markdown report
 function extractSection(markdown, sectionHeader) {
